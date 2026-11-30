@@ -1,41 +1,33 @@
-#!/bin/bash
-# InsightViewer 启动脚本
-
+#!/usr/bin/env bash
+# Insight Viewer launcher.
+# Usage: ./run.sh [config.json] [extra args...]
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# 设置库路径
-export LD_LIBRARY_PATH="$SCRIPT_DIR/lib:$LD_LIBRARY_PATH"
-
-# 设置字体路径 (如果需要)
-export FREETYPE_PROPERTIES="truetype:interpreter-version=35"
-
-# 检查必要的系统库
-check_lib() {
-    if ! ldconfig -p 2>/dev/null | grep -q "$1"; then
-        echo "Warning: $1 not found"
-        return 1
-    fi
-    return 0
-}
-
-# 检查关键依赖
-MISSING_LIBS=""
-for lib in libGL.so libGLU.so libSDL2-2.0.so.0; do
-    if ! check_lib "$lib"; then
-        MISSING_LIBS="$MISSING_LIBS $lib"
-    fi
-done
-
-if [ -n "$MISSING_LIBS" ]; then
-    echo "========================================="
-    echo "警告: 缺少以下系统库:"
-    echo "$MISSING_LIBS"
-    echo ""
-    echo "请运行以下命令安装依赖:"
-    echo "  sudo apt update"
-    echo "  sudo apt install libgl1-mesa-glx libglu1-mesa libsdl2-2.0-0"
-    echo "========================================="
+# A relative config path is relative to where the user ran this script,
+# so resolve it before changing directory.
+if [ $# -gt 0 ] && [ -f "$1" ]; then
+    CONFIG="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
+    shift
+    set -- "$CONFIG" "$@"
 fi
 
-# 运行程序
+# The viewer reads configs/default.json and writes settings.json, imgui.ini
+# and saved_images/ relative to the working directory.
+cd "$SCRIPT_DIR" || exit 1
+
+export LD_LIBRARY_PATH="$SCRIPT_DIR/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+
+# Report shared libraries the system is missing, instead of a bare loader error.
+MISSING="$(ldd "$SCRIPT_DIR/bin/InsightViewer" 2>/dev/null | awk '/not found/ {print $1}')"
+if [ -n "$MISSING" ]; then
+    echo "========================================="
+    echo "Missing system libraries:"
+    for lib in $MISSING; do echo "  $lib"; done
+    echo ""
+    echo "Install them with:"
+    echo "  ./install_deps.sh"
+    echo "========================================="
+    exit 1
+fi
+
 exec "$SCRIPT_DIR/bin/InsightViewer" "$@"
